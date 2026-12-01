@@ -1207,9 +1207,62 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
 <script>
 (function(){
   var KEY = 'borras_injetora_v1';
+  var FB_PATH = 'controle_semi_acabado_v2/borras';
+  var listaBorra = null; // cache em memoria, espelho do Firebase
+  var fbPronto = false, fbMigrou = false, fbIgnorarEco = false;
   function isBorra(){ return location.hash === '#borra' || location.hash === '#borra-injetora'; }
-  function carregar(){ try{ var l = JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(l)?l:[]; }catch(e){ return []; } }
-  function salvar(l){ try{ localStorage.setItem(KEY, JSON.stringify(l)); }catch(e){} }
+  function lerLocal(){ try{ var l = JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(l)?l:[]; }catch(e){ return []; } }
+  function gravarLocal(l){ try{ localStorage.setItem(KEY, JSON.stringify(l)); }catch(e){} }
+  function carregar(){ if(listaBorra) return listaBorra.slice(); listaBorra = lerLocal(); return listaBorra.slice(); }
+  function salvar(l){
+    listaBorra = l.slice();
+    gravarLocal(listaBorra); // cache local: abre rapido e funciona se o Firebase falhar
+    if(window._firebaseDB){
+      fbIgnorarEco = true;
+      try{
+        window._firebaseDB.ref(FB_PATH).set(listaBorra).then(function(){
+          fbPronto = true; atualizarSyncTopo();
+        }).catch(function(e){ console.error('Erro salvar borra no Firebase', e); alert('Erro ao salvar borra no Firebase: ' + (e.message||e)); });
+      }catch(e){ console.error('Erro salvar borra no Firebase', e); }
+      setTimeout(function(){ fbIgnorarEco = false; }, 1500);
+    } else { atualizarSyncTopo(); }
+  }
+  function fbRef(){ try{ return window._firebaseDB ? window._firebaseDB.ref(FB_PATH) : null; }catch(e){ return null; } }
+  function iniciarFirebaseBorra(){
+    var ref = fbRef(); if(!ref) return;
+    ref.on('value', function(snap){
+      if(fbIgnorarEco) return;
+      var v = snap.val();
+      if(Array.isArray(v)){
+        fbPronto = true; listaBorra = v; gravarLocal(v);
+        if(isBorra()) render();
+        atualizarSyncTopo();
+      } else if(v && typeof v === 'object'){
+        // Caso venha como objeto {id: item} (ex.: push antigo), converte para lista
+        var arr = Object.keys(v).map(function(k){ var it = v[k]; if(it && !it.id) it.id = k; return it; });
+        fbPronto = true; listaBorra = arr; gravarLocal(arr);
+        if(isBorra()) render();
+        atualizarSyncTopo();
+      } else if(v == null && !fbMigrou){
+        // Firebase vazio: migra o que estava so no localStorage (1x) para nao perder historico
+        fbMigrou = true;
+        var local = lerLocal();
+        if(local.length){
+          fbPronto = true; listaBorra = local;
+          try{ ref.set(local); }catch(e){}
+          if(isBorra()) render();
+        } else { fbPronto = true; listaBorra = []; }
+        atualizarSyncTopo();
+      }
+    }, function(e){ console.error('Erro ler borra no Firebase', e); atualizarSyncTopo(); });
+  }
+  // O Firebase (window._firebaseDB) e criado em outro script; tenta ate ele existir
+  var fbTentativas = 0;
+  var fbTimer = setInterval(function(){
+    if(window._firebaseDB){ clearInterval(fbTimer); iniciarFirebaseBorra(); }
+    else if(++fbTentativas > 60){ clearInterval(fbTimer); }
+  }, 500);
+  if(window._firebaseDB) iniciarFirebaseBorra();
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function fmtKg(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:3, maximumFractionDigits:3}) + ' kg'; }
   function fmtData(iso){ try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso||''; } }
@@ -1217,8 +1270,10 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     var selo = document.getElementById('firebase-status-badge');
     var topo = document.getElementById('bp-sync-txt');
     if(!topo) return;
-    if(selo && selo.textContent.trim()) topo.textContent = selo.textContent.trim();
-    else topo.textContent = 'Sincronizado ' + new Date().toLocaleTimeString('pt-BR');
+    if(fbPronto) topo.textContent = 'Sincronizado • Firebase ' + new Date().toLocaleTimeString('pt-BR');
+    else if(window._firebaseDB) topo.textContent = 'Conectando Firebase...';
+    else if(selo && selo.textContent.trim()) topo.textContent = selo.textContent.trim();
+    else topo.textContent = 'Salvo localmente • aguardando Firebase';
   }
   function listarMateriasPrimas(){
     var lista = [];
