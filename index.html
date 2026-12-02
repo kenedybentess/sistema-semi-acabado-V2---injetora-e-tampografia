@@ -1245,8 +1245,6 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
         if(isBorra()) render();
         atualizarSyncTopo();
       } else if(v == null){
-        // Firebase veio vazio (ex.: nó apagado por um salvamento antigo). NÃO aceita vazio:
-        // recupera do cache local / da lista em memória e devolve para o Firebase.
         var local = lerLocal();
         var recuperar = local.length ? local : (listaBorra && listaBorra.length ? listaBorra.slice() : []);
         if(recuperar.length){
@@ -1318,7 +1316,7 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     + '<label class="bp-label">NOME DA INJETORA</label><input class="bp-input" id="bp-injetora" type="text" placeholder="Ex: INJETORA 01">'
     + '<label class="bp-label">MATÉRIA-PRIMA</label><select class="bp-input" id="bp-materia"><option value="">Selecione a matéria-prima</option></select>'
     + '<button class="bp-btn" id="bp-confirmar">CONFIRMAR BORRA</button>'
-    + '<div class="bp-lista-head"><b>BORRAS REGISTRADAS</b><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="bp-filtro" id="bp-busca" placeholder="Filtrar: injetora, matéria-p"><span id="bp-contagem" style="font-size:12px;color:#555">0 registros</span></div></div>'
+    + '<div class="bp-lista-head"><b>BORRAS REGISTRADAS</b><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="bp-filtro" id="bp-busca" placeholder="Filtrar: injetora, matéria-p"><span id="bp-contagem" style="font-size:12px;color:#555">0 registros</span><button class="bp-btn" id="bp-exportar" type="button" style="width:auto;margin-top:0;padding:0 16px;height:34px;font-size:12px;background:#1e7a34">EXPORTAR EXCEL</button></div></div>'
     + '<div class="bp-data">FILTRAR POR DATA: <input type="date" id="bp-de"> até <input type="date" id="bp-ate"> <span id="bp-resumo">0 registros &bull; 0,000 kg</span></div>'
     + '<table><thead><tr><th>DATA</th><th>INJETORA</th><th>MATÉRIA-PRIMA</th><th style="text-align:right">PESO</th><th></th></tr></thead><tbody id="bp-tbody"></tbody></table>'
     + '</div>';
@@ -1336,6 +1334,7 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
       if(ate && dia > ate) return false;
       return true;
     });
+    window._borraFiltrada = filtrada;
     var totalF = filtrada.reduce(function(a,b){ return a + (Number(b.peso)||0); }, 0);
     document.getElementById('bp-contagem').textContent = filtrada.length + ' registros';
     document.getElementById('bp-resumo').innerHTML = filtrada.length + ' registros &bull; ' + fmtKg(totalF);
@@ -1386,6 +1385,28 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     document.getElementById('bp-materia').value='';
     atualizarSyncTopo(); render();
   });
+  function exportarExcelBorra(){
+    var lista = window._borraFiltrada || carregar();
+    if(!lista.length) return alert('Nenhuma borra para exportar.');
+    function escCsv(v){ var s = String(v == null ? '' : v); return '="' + s.replace(/"/g, '""') + '"'; }
+    var linhas = [];
+    linhas.push('DATA;INJETORA;MATÉRIA-PRIMA;PESO (kg)');
+    lista.forEach(function(b){
+      linhas.push([escCsv(fmtData(b.data)), escCsv(b.injetora || ''), escCsv(b.materia || ''), String(b.peso || 0).replace('.', ',')].join(';'));
+    });
+    var total = lista.reduce(function(a,b){ return a + (Number(b.peso)||0); }, 0);
+    linhas.push('');
+    linhas.push('TOTAL;' + lista.length + ' registros;' + ';' + String(total).replace('.', ','));
+    var csv = '\ufeff' + linhas.join('\r\n');
+    var blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'borra_injetora_' + new Date().toISOString().slice(0,10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+  document.getElementById('bp-exportar').addEventListener('click', exportarExcelBorra);
   ['bp-busca','bp-de','bp-ate'].forEach(function(id){ document.getElementById(id).addEventListener('input', render); });
   window.addEventListener('hashchange', aplicar);
   window.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && isBorra()) location.hash = ''; });
