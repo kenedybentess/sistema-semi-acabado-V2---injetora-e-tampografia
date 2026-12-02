@@ -299,7 +299,7 @@ s("button",{type:"button",title:"Apagar a movimentação de vez",className:"h-6 
     function setBadge(h,bg){const el=getBadge();el.innerHTML=h;if(bg)el.style.background=bg;}
     const db = window._firebaseDB;
     let isSyncing=false, saveTimeout=null;
-    window._fbScheduleSave = function(){if(window._editPendenteOrdens&&Date.now()-window._editPendenteOrdens<30000){return;}if(isSyncing){setTimeout(function(){window._fbScheduleSave();},700);return;}clearTimeout(saveTimeout);saveTimeout=setTimeout(()=>{if(!window._fbGetters)return;var _dedup=function(arr){var seen={},out=[];(arr||[]).forEach(function(v){if(v&&v.id&&!seen[v.id]){seen[v.id]=1;out.push(v);}});return out;};var _arqs=_dedup(window._fbGetters.arquivadas());var _idsA={};_arqs.forEach(function(v){_idsA[v.id]=1;});var _ats=_dedup(window._fbGetters.ordens()).filter(function(v){return !_idsA[v.id];});const data={produtos:window._fbGetters.produtos(),ordensAbertas:_ats,ordensArquivadas:_arqs,movimentos:window._fbGetters.movs(),refugos:window._fbGetters.refugos?window._fbGetters.refugos():[],updatedAt:new Date().toISOString()};db.ref('controle_semi_acabado_v2').set(data).then(()=>{setBadge('<span style="width:8px;height:8px;background:#22c55e;border-radius:50%"></span> Firebase OK - '+new Date().toLocaleTimeString('pt-BR'),'#065f46');}).catch(e=>{setBadge('❌ '+e.message,'#7f1d1d');});},800);};
+    window._fbScheduleSave = function(){if(window._editPendenteOrdens&&Date.now()-window._editPendenteOrdens<30000){return;}if(isSyncing){setTimeout(function(){window._fbScheduleSave();},700);return;}clearTimeout(saveTimeout);saveTimeout=setTimeout(()=>{if(!window._fbGetters)return;var _dedup=function(arr){var seen={},out=[];(arr||[]).forEach(function(v){if(v&&v.id&&!seen[v.id]){seen[v.id]=1;out.push(v);}});return out;};var _arqs=_dedup(window._fbGetters.arquivadas());var _idsA={};_arqs.forEach(function(v){_idsA[v.id]=1;});var _ats=_dedup(window._fbGetters.ordens()).filter(function(v){return !_idsA[v.id];});var _borrasPreservar=[];try{ if(Array.isArray(window._borraLista)) _borrasPreservar=window._borraLista; else { var _b=JSON.parse(localStorage.getItem('borras_injetora_v1')||'[]'); if(Array.isArray(_b)) _borrasPreservar=_b; } }catch(e){} const data={produtos:window._fbGetters.produtos(),ordensAbertas:_ats,ordensArquivadas:_arqs,movimentos:window._fbGetters.movs(),refugos:window._fbGetters.refugos?window._fbGetters.refugos():[],borras:_borrasPreservar,updatedAt:new Date().toISOString()};db.ref('controle_semi_acabado_v2').set(data).then(()=>{setBadge('<span style="width:8px;height:8px;background:#22c55e;border-radius:50%"></span> Firebase OK - '+new Date().toLocaleTimeString('pt-BR'),'#065f46');}).catch(e=>{setBadge('❌ '+e.message,'#7f1d1d');});},800);};
     db.ref('.info/connected').on('value',s=>{if(s.val())setBadge('<span style="width:8px;height:8px;background:#22c55e;border-radius:50%"></span> Firebase OK','#065f46');});
     db.ref('controle_semi_acabado_v2').on('value',snap=>{const data=snap.val();if(!data)return;if(!window._fbSetters)return;if(window._fbIgnorarEcoAte&&Date.now()<window._fbIgnorarEcoAte){return;}isSyncing=true;window._fbVindoDoServidor=Date.now();try{if(data.produtos){var _lp=window._fbGetters&&window._fbGetters.produtos?window._fbGetters.produtos():[];if(!(Array.isArray(data.produtos)&&Array.isArray(_lp)&&data.produtos.length<_lp.length)){window._fbSetters.produtos(data.produtos);}else{setTimeout(function(){if(window._fbScheduleSave)window._fbScheduleSave();},300);}}
 if(window._arquivarPendente&&Date.now()-window._arquivarPendente<3000){setTimeout(function(){if(window._fbScheduleSave)window._fbScheduleSave();},300);}else if(data.ordensAbertas){var _lo=window._fbGetters&&window._fbGetters.ordens?window._fbGetters.ordens():[];if(window._editPendenteOrdens&&Date.now()-window._editPendenteOrdens<30000){/* Servidor devolveu valor antigo (eco atrasado / aba velha regravou) - reaplica a edição e regrava */try{var _srv=(data.ordensAbertas||[]).find(function(v){return v&&v.id===window._idOrdemEditada;});var _loc=(window._listaOrdensEditada||[]).find(function(v){return v&&v.id===window._idOrdemEditada;});if(_srv&&_loc&&JSON.stringify(_srv)!==JSON.stringify(_loc)){window._fbSetters.ordens(window._listaOrdensEditada);if(window._firebaseDB)window._firebaseDB.ref('controle_semi_acabado_v2').update({ordensAbertas:window._listaOrdensEditada,updatedAt:new Date().toISOString()});}}catch(e){console.error('Reaplicar edição',e);}}else if(Array.isArray(data.ordensAbertas)&&Array.isArray(_lo)&&data.ordensAbertas.length<_lo.length){setTimeout(function(){if(window._fbScheduleSave)window._fbScheduleSave();},300);}else{var _idsArq2={};(data.ordensArquivadas||[]).forEach(function(v){if(v&&v.id)_idsArq2[v.id]=1;});var _ativasLimpas=(data.ordensAbertas||[]).filter(function(v){return !(v&&v.id&&_idsArq2[v.id]);});window._fbSetters.ordens(_ativasLimpas);}}
@@ -1213,9 +1213,10 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
   function isBorra(){ return location.hash === '#borra' || location.hash === '#borra-injetora'; }
   function lerLocal(){ try{ var l = JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(l)?l:[]; }catch(e){ return []; } }
   function gravarLocal(l){ try{ localStorage.setItem(KEY, JSON.stringify(l)); }catch(e){} }
-  function carregar(){ if(listaBorra) return listaBorra.slice(); listaBorra = lerLocal(); return listaBorra.slice(); }
+  function carregar(){ if(listaBorra) { window._borraLista = listaBorra.slice(); return listaBorra.slice(); } listaBorra = lerLocal(); window._borraLista = listaBorra.slice(); return listaBorra.slice(); }
   function salvar(l){
     listaBorra = l.slice();
+    window._borraLista = listaBorra.slice();
     gravarLocal(listaBorra); // cache local: abre rapido e funciona se o Firebase falhar
     if(window._firebaseDB){
       fbIgnorarEco = true;
@@ -1234,24 +1235,27 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
       if(fbIgnorarEco) return;
       var v = snap.val();
       if(Array.isArray(v)){
-        fbPronto = true; listaBorra = v; gravarLocal(v);
+        fbPronto = true; listaBorra = v; window._borraLista = v.slice(); gravarLocal(v);
         if(isBorra()) render();
         atualizarSyncTopo();
       } else if(v && typeof v === 'object'){
         // Caso venha como objeto {id: item} (ex.: push antigo), converte para lista
         var arr = Object.keys(v).map(function(k){ var it = v[k]; if(it && !it.id) it.id = k; return it; });
-        fbPronto = true; listaBorra = arr; gravarLocal(arr);
+        fbPronto = true; listaBorra = arr; window._borraLista = arr.slice(); gravarLocal(arr);
         if(isBorra()) render();
         atualizarSyncTopo();
-      } else if(v == null && !fbMigrou){
-        // Firebase vazio: migra o que estava so no localStorage (1x) para nao perder historico
-        fbMigrou = true;
+      } else if(v == null){
+        // Firebase veio vazio (ex.: nó apagado por um salvamento antigo). NÃO aceita vazio:
+        // recupera do cache local / da lista em memória e devolve para o Firebase.
         var local = lerLocal();
-        if(local.length){
-          fbPronto = true; listaBorra = local;
-          try{ ref.set(local); }catch(e){}
+        var recuperar = local.length ? local : (listaBorra && listaBorra.length ? listaBorra.slice() : []);
+        if(recuperar.length){
+          fbPronto = true; listaBorra = recuperar; window._borraLista = recuperar.slice(); gravarLocal(recuperar);
+          try{ ref.set(recuperar); }catch(e){}
           if(isBorra()) render();
-        } else { fbPronto = true; listaBorra = []; }
+        } else if(!fbMigrou){
+          fbMigrou = true; fbPronto = true; listaBorra = []; window._borraLista = [];
+        }
         atualizarSyncTopo();
       }
     }, function(e){ console.error('Erro ler borra no Firebase', e); atualizarSyncTopo(); });
@@ -1314,7 +1318,7 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     + '<label class="bp-label">NOME DA INJETORA</label><input class="bp-input" id="bp-injetora" type="text" placeholder="Ex: INJETORA 01">'
     + '<label class="bp-label">MATÉRIA-PRIMA</label><select class="bp-input" id="bp-materia"><option value="">Selecione a matéria-prima</option></select>'
     + '<button class="bp-btn" id="bp-confirmar">CONFIRMAR BORRA</button>'
-    + '<div class="bp-lista-head"><b>BORRAS REGISTRADAS</b><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="bp-filtro" id="bp-busca" placeholder="Filtrar: injetora, matéria-p"><span id="bp-contagem" style="font-size:12px;color:#555">0 registros</span><button class="bp-btn" id="bp-exportar" type="button" style="width:auto;margin-top:0;padding:0 16px;height:34px;font-size:12px;background:#1e7a34">EXPORTAR EXCEL</button></div></div>'
+    + '<div class="bp-lista-head"><b>BORRAS REGISTRADAS</b><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="bp-filtro" id="bp-busca" placeholder="Filtrar: injetora, matéria-p"><span id="bp-contagem" style="font-size:12px;color:#555">0 registros</span></div></div>'
     + '<div class="bp-data">FILTRAR POR DATA: <input type="date" id="bp-de"> até <input type="date" id="bp-ate"> <span id="bp-resumo">0 registros &bull; 0,000 kg</span></div>'
     + '<table><thead><tr><th>DATA</th><th>INJETORA</th><th>MATÉRIA-PRIMA</th><th style="text-align:right">PESO</th><th></th></tr></thead><tbody id="bp-tbody"></tbody></table>'
     + '</div>';
@@ -1332,7 +1336,6 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
       if(ate && dia > ate) return false;
       return true;
     });
-    window._borraFiltrada = filtrada;
     var totalF = filtrada.reduce(function(a,b){ return a + (Number(b.peso)||0); }, 0);
     document.getElementById('bp-contagem').textContent = filtrada.length + ' registros';
     document.getElementById('bp-resumo').innerHTML = filtrada.length + ' registros &bull; ' + fmtKg(totalF);
@@ -1383,32 +1386,6 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     document.getElementById('bp-materia').value='';
     atualizarSyncTopo(); render();
   });
-  function exportarExcelBorra(){
-    var lista = window._borraFiltrada || carregar();
-    if(!lista.length) return alert('Nenhuma borra para exportar.');
-    function escCsv(v){
-      var s = String(v == null ? '' : v);
-      // Força texto no Excel (evita virar data/número) e escapa aspas
-      return '="' + s.replace(/"/g, '""') + '"';
-    }
-    var linhas = [];
-    linhas.push('DATA;INJETORA;MATÉRIA-PRIMA;PESO (kg)');
-    lista.forEach(function(b){
-      linhas.push([escCsv(fmtData(b.data)), escCsv(b.injetora || ''), escCsv(b.materia || ''), String(b.peso || 0).replace('.', ',')].join(';'));
-    });
-    var total = lista.reduce(function(a,b){ return a + (Number(b.peso)||0); }, 0);
-    linhas.push('');
-    linhas.push('TOTAL;' + lista.length + ' registros;' + ';' + String(total).replace('.', ','));
-    var csv = '\ufeff' + linhas.join('\r\n');
-    var blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'borra_injetora_' + new Date().toISOString().slice(0,10) + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
-  }
-  document.getElementById('bp-exportar').addEventListener('click', exportarExcelBorra);
   ['bp-busca','bp-de','bp-ate'].forEach(function(id){ document.getElementById(id).addEventListener('input', render); });
   window.addEventListener('hashchange', aplicar);
   window.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && isBorra()) location.hash = ''; });
