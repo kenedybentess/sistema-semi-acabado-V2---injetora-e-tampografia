@@ -1605,11 +1605,29 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     {id:'estoque', rotulo:'ESTOQUE ATUAL', sub:'Injecao vs Final', match:['ESTOQUE ATUAL']},
     {id:'refugo', rotulo:'REFUGO', sub:'Registrar refugo', page:'refugo'},
     {id:'historico', rotulo:'HISTORICO', sub:'Movimentacoes', page:'historico'},
-    {id:'borra', rotulo:'BORRA INJETORA', sub:'Borra da injetora', page:'borra'}
+    {id:'borra', rotulo:'BORRA INJETORA', sub:'Borra da injetora', page:'borra'},
+    {id:'usuarios', rotulo:'CADASTRO DE USUÁRIOS', sub:'Criar e gerenciar usuários', page:'usuarios'}
   ];
   var ativa = localStorage.getItem('aba_principal') || 'mov';
   if(CONTENT.indexOf(ativa)<0 && ativa!=='refugo' && ativa!=='borra') ativa='mov';
   var abaAnterior = (CONTENT.indexOf(ativa)>=0) ? ativa : 'mov';
+  // Aba USUARIOS: _isAdmin só vira true DEPOIS do login (onAuthStateChanged, assíncrono).
+  // Se esconder só por _isAdmin na primeira montagem, a aba nunca reaparece.
+  // Por isso verifica também o e-mail logado (admins fixos) e re-verifica periodicamente.
+  function ehAdminParaAbaUsuarios(){
+    if(window._isAdmin) return true;
+    try{
+      var em=(firebase.auth().currentUser && firebase.auth().currentUser.email || '').toLowerCase();
+      if(em==='kenedy.santos@elgin.com.br' || em==='jessica.nascimento@elgin.com.br') return true;
+    }catch(e){}
+    return false;
+  }
+  function atualizarAbaUsuarios(){
+    document.querySelectorAll('#abas-principais .aba-btn').forEach(function(b){
+      if(b.dataset.aba==='usuarios'){ b.style.display = ehAdminParaAbaUsuarios() ? '' : 'none'; }
+    });
+  }
+  setInterval(atualizarAbaUsuarios, 1000);
   function mainEl(){ return document.querySelector('#root main') || document.getElementById('root'); }
   // A secao do refugo e do script da pagina em tela cheia (#refugo): as abas NUNCA tocam nela
   // (nem nela, nem em nada dentro dela, nem em card que a contenha). Era isso que deixava a tela branca:
@@ -1707,6 +1725,23 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
     if(txt==='REFUGO' || txt==='BORRA INJETORA' || txt==='BORRA' || txt.indexOf('ETIQUETA')>=0){ if(modalHistoricoAberto()) fecharHistorico(); }
   }, true);
   function irPara(t){
+    if(t.page==='usuarios'){
+      if(modalHistoricoAberto()) fecharHistorico();
+      if(!window._isAdmin){ alert('Apenas administrador pode abrir o Cadastro de Usuários.'); return; }
+      var btnUsu=document.getElementById('btn-admin-users');
+      if(btnUsu){ btnUsu.click(); }
+      else if(ehAdminParaAbaUsuarios()){
+        // Botão do painel ainda não foi criado (login acabou de confirmar o admin).
+        // Tenta de novo por até 3s em vez de pedir para recarregar.
+        var tent=0; var iv=setInterval(function(){ tent++;
+          var b2=document.getElementById('btn-admin-users');
+          if(b2){ clearInterval(iv); b2.click(); }
+          else if(tent>=6){ clearInterval(iv); alert('Painel de usuários ainda não carregou. Recarregue a página (Ctrl+F5) e tente novamente.'); }
+        }, 500);
+      }
+      else { alert('Apenas administrador pode abrir o Cadastro de Usuários.'); }
+      return;
+    }
     if(t.page==='historico'){
       // Se ja esta aberto, clicar de novo FECHA (alterna) em vez de travar aberto
       if(modalHistoricoAberto()){ fecharHistorico(); return; }
@@ -1733,7 +1768,7 @@ if(data.ordensArquivadas){var _la=window._fbGetters&&window._fbGetters.arquivada
       TABS.forEach(function(t){ var b=document.createElement('button'); b.type='button'; b.className='aba-btn'+(t.id===ativa?' ativa':''); b.dataset.aba=t.id; b.innerHTML=t.rotulo+'<small>'+t.sub+'</small>'; b.onclick=function(){ irPara(t); }; nav.appendChild(b); });
       root.insertBefore(nav, root.firstChild);
     }
-    document.querySelectorAll('#abas-principais .aba-btn').forEach(function(b){ b.classList.toggle('ativa', b.dataset.aba===ativa); });
+    document.querySelectorAll('#abas-principais .aba-btn').forEach(function(b){ b.classList.toggle('ativa', b.dataset.aba===ativa); if(b.dataset.aba==='usuarios'){ b.style.display = ehAdminParaAbaUsuarios() ? '' : 'none'; } });
     // CORRECAO DO TRAVAMENTO: so classifica/esconde cards DENTRO de <main>.
     // Modal de Historico, painel de usuarios, login e paginas em tela cheia ficam FORA de <main>
     // e nunca sao tocados aqui - por isso o modal nao some mais e o botao de fechar continua clicavel.
